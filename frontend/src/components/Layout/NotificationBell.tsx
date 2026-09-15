@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { Bell } from 'lucide-react';
-import { getNotifications, markNotificationRead, Notification } from '../../api/notifications';
+import { getNotifications, markNotificationRead, type Notification } from '../../api/notifications';
 import './Layout.css';
 
 export default function NotificationBell() {

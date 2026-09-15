@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, X, Edit, Lock, UserCheck } from 'lucide-react';
-import { getUsers, updateUser, User } from '../../api/users';
+import { getUsers, updateUser, type User } from '../../api/users';
 import { register } from '../../api/auth';
 import '../shared.css';
 
