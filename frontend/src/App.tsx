@@ -30,7 +30,6 @@ function App() {
             <Route path="tco" element={<TCODisposalPage />} />
             <Route path="audit" element={<AuditLogPage />} />
             <Route path="users" element={<UsersPage />} />
-            <Route path="settings" element={<div style={{padding: '2rem'}}>Settings Page</div>} />
           </Route>
           
           <Route path="*" element={<Navigate to="/" replace />} />

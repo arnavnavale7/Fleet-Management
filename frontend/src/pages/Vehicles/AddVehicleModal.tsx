@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { createVehicle } from '../../api/vehicles';
+import { getUsers, type User } from '../../api/users';
 import './Vehicles.css';
 
 interface AddVehicleModalProps {
@@ -16,11 +17,25 @@ export default function AddVehicleModal({ onClose, onSuccess }: AddVehicleModalP
     make: '',
     model: '',
     year: new Date().getFullYear(),
-    purchase_cost: 0
+    purchase_cost: 0,
+    assigned_driver_id: ''
   });
   
+  const [drivers, setDrivers] = useState<User[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const fetchDrivers = async () => {
+      try {
+        const data = await getUsers({ role_name: 'Driver' });
+        setDrivers(data.users || []);
+      } catch (err) {
+        console.warn('Could not load drivers list for modal', err);
+      }
+    };
+    fetchDrivers();
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,7 +46,8 @@ export default function AddVehicleModal({ onClose, onSuccess }: AddVehicleModalP
       await createVehicle({
         ...formData,
         purchase_cost: Number(formData.purchase_cost),
-        year: Number(formData.year)
+        year: Number(formData.year),
+        assigned_driver_id: formData.assigned_driver_id ? formData.assigned_driver_id : undefined
       });
       onSuccess();
     } catch (err: any) {
@@ -135,6 +151,21 @@ export default function AddVehicleModal({ onClose, onSuccess }: AddVehicleModalP
                 onChange={(e) => setFormData({...formData, purchase_cost: parseFloat(e.target.value)})}
               />
             </div>
+          </div>
+
+          <div className="form-group">
+            <label>Assigned Driver (Optional)</label>
+            <select
+              value={formData.assigned_driver_id}
+              onChange={(e) => setFormData({...formData, assigned_driver_id: e.target.value})}
+            >
+              <option value="">-- None (Unassigned) --</option>
+              {drivers.map(d => (
+                <option key={d.user_id} value={d.user_id}>
+                  {d.name} ({d.email})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="form-actions">

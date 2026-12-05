@@ -19,7 +19,7 @@ export interface User {
 }
 
 export interface UserListResponse {
-  total: int;
+  total: number;
   users: User[];
 }
 

@@ -349,21 +349,39 @@ class TestFRVA03SearchFilter:
         )
         assert resp.status_code == 200
 
-    async def test_frva03_driver_cannot_list_all_vehicles(
+    async def test_frva03_driver_sees_only_assigned_vehicles(
         self, client: AsyncClient, admin_token: str, driver_token: str
     ):
         """
-        RBAC: Driver must not be able to list all vehicles (§7 — Driver sees only own assigned).
-        The list endpoint is restricted to Admin/Accounts/Manager/SuperAdmin.
+        RBAC: Driver must not see unassigned vehicles (§7 — Driver sees only own assigned).
         """
         headers_admin = {"Authorization": f"Bearer {admin_token}"}
-        await client.post(VEHICLES_URL, json=VALID_VEHICLE, headers=headers_admin)
+        headers_driver = {"Authorization": f"Bearer {driver_token}"}
 
-        resp = await client.get(
-            VEHICLES_URL,
-            headers={"Authorization": f"Bearer {driver_token}"},
-        )
-        assert resp.status_code == 403
+        me_resp = await client.get("/api/v1/auth/me", headers=headers_driver)
+        assert me_resp.status_code == 200
+        driver_id = me_resp.json()["user_id"]
+
+        # Unassigned vehicle should not be visible to the driver
+        await client.post(VEHICLES_URL, json=VALID_VEHICLE, headers=headers_admin)
+        resp = await client.get(VEHICLES_URL, headers=headers_driver)
+        assert resp.status_code == 200
+        assert resp.json()["total"] == 0
+
+        # Vehicle assigned to this driver should be visible
+        assigned_vehicle = {
+            **VALID_VEHICLE,
+            "registration_no": "MH12CD5678",
+            "vin": "1HGCM82633A004353",
+            "assigned_driver_id": driver_id,
+        }
+        await client.post(VEHICLES_URL, json=assigned_vehicle, headers=headers_admin)
+
+        resp = await client.get(VEHICLES_URL, headers=headers_driver)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["total"] == 1
+        assert data["vehicles"][0]["registration_no"] == "MH12CD5678"
 
     async def test_frva03_empty_result_for_nonexistent_filter(
         self, client: AsyncClient, admin_token: str

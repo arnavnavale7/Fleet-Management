@@ -10,6 +10,7 @@ from app.user import service as user_svc
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
+_READ_ROLES = (RoleName.SUPERADMIN, RoleName.ADMIN)
 _MANAGE_ROLES = (RoleName.SUPERADMIN,)
 
 def _user_to_response(u: User) -> UserResponse:
@@ -44,7 +45,7 @@ async def list_users(
     search: Optional[str] = Query(None, description="Search name/email"),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
-    current_user: User = Depends(require_role(*_MANAGE_ROLES)),
+    current_user: User = Depends(require_role(*_READ_ROLES)),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -69,7 +70,7 @@ async def list_users(
 )
 async def get_user(
     user_id: str,
-    current_user: User = Depends(require_role(*_MANAGE_ROLES)),
+    current_user: User = Depends(require_role(*_READ_ROLES)),
     db: AsyncSession = Depends(get_db),
 ):
     """
