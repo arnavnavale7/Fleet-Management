@@ -11,6 +11,7 @@ import TripsFuelPage from './pages/TripsFuel/TripsFuelPage';
 import TCODisposalPage from './pages/TCODisposal/TCODisposalPage';
 import AuditLogPage from './pages/AuditLog/AuditLogPage';
 import UsersPage from './pages/Users/UsersPage';
+import SettingsPage from './pages/Settings/SettingsPage';
 import './index.css';
 
 function App() {
@@ -30,6 +31,7 @@ function App() {
             <Route path="tco" element={<TCODisposalPage />} />
             <Route path="audit" element={<AuditLogPage />} />
             <Route path="users" element={<UsersPage />} />
+            <Route path="settings" element={<SettingsPage />} />
           </Route>
           
           <Route path="*" element={<Navigate to="/" replace />} />

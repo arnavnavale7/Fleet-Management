@@ -10,12 +10,13 @@ the main resource payload (e.g., odometer_photo_url, bill_photo_url, file_url).
 Per PRD §12: "File uploads: pre-signed URLs (never proxy through API layer)."
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from pydantic import BaseModel
-from typing import Literal
+from typing import Literal, Optional
 
 from app.auth.dependencies import get_current_user
 from app.integrations.cloudinary_service import get_upload_signature, ResourceType
+from app.integrations.ocr_service import extract_document_fields
 from app.user.models import User
 
 router = APIRouter(prefix="/uploads", tags=["Uploads"])
@@ -68,3 +69,20 @@ async def sign_upload(
             detail=str(e),
         )
     return SignUploadResponse(**sig)
+
+
+@router.post(
+    "/ocr",
+    summary="FR-DM-02 — Extract amount, date & metadata from uploaded receipt/document",
+)
+async def ocr_extract(
+    file: UploadFile = File(...),
+    expected_amount: Optional[float] = Form(None),
+    current_user: User = Depends(get_current_user),
+):
+    raw = await file.read()
+    return extract_document_fields(
+        filename=file.filename or "document",
+        raw_bytes=raw,
+        expected_amount=expected_amount,
+    )

@@ -1,18 +1,23 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, X, Edit, Lock, UserCheck } from 'lucide-react';
+import { Plus, X, Edit, Lock, UserCheck, Shield, Trash2 } from 'lucide-react';
 import { getUsers, updateUser, type User } from '../../api/users';
+import { getRoles, createCustomRole, deleteCustomRole, type RoleDefinition } from '../../api/phase2';
 import { register } from '../../api/auth';
 import '../shared.css';
 
 export default function UsersPage() {
+  const [activeTab, setActiveTab] = useState<'users' | 'roles'>('users');
   const [users, setUsers] = useState<User[]>([]);
+  const [rolesList, setRolesList] = useState<RoleDefinition[]>([]);
   const [loading, setLoading] = useState(true);
   const [roleFilter, setRoleFilter] = useState('');
   
   // Modals
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showRoleModal, setShowRoleModal] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [roleForm, setRoleForm] = useState({ name: '', description: '', modules: ['vehicles', 'trips'] as string[] });
 
   // Forms
   const [addForm, setAddForm] = useState({
@@ -41,6 +46,45 @@ export default function UsersPage() {
   useEffect(() => {
     fetchUsers();
   }, [roleFilter]);
+
+  const fetchRoles = async () => {
+    try {
+      const data = await getRoles();
+      setRolesList(data);
+    } catch (err) {
+      console.error('Failed to load roles', err);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'roles') {
+      fetchRoles();
+    }
+  }, [activeTab]);
+
+  const handleCreateRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    try {
+      const permissions: Record<string, string[]> = {};
+      roleForm.modules.forEach((m) => { permissions[m] = ['R', 'C', 'U']; });
+      await createCustomRole({ name: roleForm.name, description: roleForm.description || undefined, permissions });
+      setShowRoleModal(false);
+      setRoleForm({ name: '', description: '', modules: ['vehicles', 'trips'] });
+      fetchRoles();
+    } catch (err: any) {
+      setError(err.response?.data?.detail || 'Failed to create role.');
+    }
+  };
+
+  const handleDeleteRole = async (roleId: string) => {
+    try {
+      await deleteCustomRole(roleId);
+      fetchRoles();
+    } catch (err) {
+      alert('Could not delete role.');
+    }
+  };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,15 +151,134 @@ export default function UsersPage() {
   return (
     <div>
       <div className="page-header">
-        <h1 className="page-title">User Management</h1>
-        <button className="primary-btn" onClick={() => { 
-          setError('');
-          setAddForm({ name: '', email: '', phone: '', password: '', role_name: 'Driver', license_no: '', license_class: '', license_expiry: '' });
-          setShowAddModal(true); 
-        }}>
-          <Plus size={18} /> New User
-        </button>
+        <h1 className="page-title">User & Role Management</h1>
+        <div style={{ display: 'flex', gap: '0.75rem' }}>
+          <button
+            className={activeTab === 'users' ? 'primary-btn' : 'secondary-btn'}
+            onClick={() => setActiveTab('users')}
+          >
+            Users
+          </button>
+          <button
+            className={activeTab === 'roles' ? 'primary-btn' : 'secondary-btn'}
+            onClick={() => setActiveTab('roles')}
+          >
+            <Shield size={16} /> Roles & Permissions
+          </button>
+          {activeTab === 'users' ? (
+            <button className="primary-btn" onClick={() => { 
+              setError('');
+              setAddForm({ name: '', email: '', phone: '', password: '', role_name: 'Driver', license_no: '', license_class: '', license_expiry: '' });
+              setShowAddModal(true); 
+            }}>
+              <Plus size={18} /> New User
+            </button>
+          ) : (
+            <button className="primary-btn" onClick={() => { setError(''); setShowRoleModal(true); }}>
+              <Plus size={18} /> Custom Role
+            </button>
+          )}
+        </div>
       </div>
+
+      {activeTab === 'roles' ? (
+        <div className="data-table-container">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Role Name</th>
+                <th>Type</th>
+                <th>Description</th>
+                <th>Permissions</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rolesList.map((r) => (
+                <tr key={r.role_id}>
+                  <td style={{ fontWeight: 600 }}>{r.name}</td>
+                  <td>
+                    <span className={`status-badge ${r.is_system_role ? 'status-active' : 'status-maintenance'}`}>
+                      {r.is_system_role ? 'System' : 'Custom'}
+                    </span>
+                  </td>
+                  <td>{r.description || '-'}</td>
+                  <td style={{ fontSize: '0.82rem', color: '#475569' }}>
+                    {Object.entries(r.permissions)
+                      .map(([mod, perms]) => `${mod}: [${perms.join(', ')}]`)
+                      .join(' • ')}
+                  </td>
+                  <td>
+                    {!r.is_system_role && (
+                      <button className="action-btn" style={{ color: '#dc2626' }} onClick={() => handleDeleteRole(r.role_id)}>
+                        <Trash2 size={15} /> Delete
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          {showRoleModal && (
+            <div className="modal-overlay">
+              <div className="modal-content">
+                <div className="modal-header">
+                  <h3>Create Custom Role (FR-UM-02)</h3>
+                  <button className="close-btn" onClick={() => setShowRoleModal(false)}><X size={20} /></button>
+                </div>
+                {error && <div className="error-banner">{error}</div>}
+                <form onSubmit={handleCreateRole}>
+                  <div className="form-group">
+                    <label>Role Name *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Regional Supervisor"
+                      value={roleForm.name}
+                      onChange={(e) => setRoleForm({ ...roleForm, name: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Description</label>
+                    <input
+                      type="text"
+                      placeholder="Optional description"
+                      value={roleForm.description}
+                      onChange={(e) => setRoleForm({ ...roleForm, description: e.target.value })}
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label>Allowed Modules (C/R/U)</label>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', marginTop: '0.4rem' }}>
+                      {['vehicles', 'trips', 'fuel', 'maintenance', 'compliance', 'tco', 'disposal', 'audit'].map((mod) => (
+                        <label key={mod} style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.88rem' }}>
+                          <input
+                            type="checkbox"
+                            checked={roleForm.modules.includes(mod)}
+                            onChange={(e) => {
+                              const next = e.target.checked
+                                ? [...roleForm.modules, mod]
+                                : roleForm.modules.filter((m) => m !== mod);
+                              setRoleForm({ ...roleForm, modules: next });
+                            }}
+                          />
+                          {mod}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="form-actions">
+                    <button type="button" className="secondary-btn" onClick={() => setShowRoleModal(false)}>Cancel</button>
+                    <button type="submit" className="primary-btn">Create Role</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
 
       <div className="filter-bar">
         <select className="filter-select" value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
@@ -300,6 +463,8 @@ export default function UsersPage() {
             </form>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

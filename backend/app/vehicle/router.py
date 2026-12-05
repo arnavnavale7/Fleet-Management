@@ -12,7 +12,9 @@ RBAC per §7:
   View (all)  → Admin, Accounts, Manager, SuperAdmin
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+import csv
+import io
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user, require_role
@@ -72,6 +74,79 @@ async def create_vehicle(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
 
     return _to_response(vehicle)
+
+
+# ---------------------------------------------------------------------------
+# POST /vehicles/bulk-import — FR-VA-04 Bulk CSV vehicle import
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/bulk-import",
+    summary="FR-VA-04 — Bulk import vehicles from CSV",
+)
+async def bulk_import_vehicles(
+    request: Request,
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_role(*_WRITE_ROLES)),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Bulk register vehicles from a CSV file.
+    Expected columns: registration_no, vehicle_type, fuel_type, make, model, year, purchase_cost, vin, color
+    """
+    raw = await file.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV file must be UTF-8 encoded.",
+        )
+
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames or "registration_no" not in reader.fieldnames:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV must include a 'registration_no' header column.",
+        )
+
+    created_ids: list[str] = []
+    errors: list[dict] = []
+
+    for row_num, row in enumerate(reader, start=2):
+        reg_no = (row.get("registration_no") or "").strip().upper()
+        if not reg_no:
+            errors.append({"row": row_num, "registration_no": "", "error": "Missing registration_no"})
+            continue
+
+        try:
+            payload = VehicleCreateRequest(
+                registration_no=reg_no,
+                vehicle_type=VehicleType((row.get("vehicle_type") or "4W").strip()),
+                fuel_type=FuelType((row.get("fuel_type") or "Petrol").strip()),
+                make=(row.get("make") or "").strip() or None,
+                model=(row.get("model") or "").strip() or None,
+                year=int(row["year"]) if (row.get("year") or "").strip() else None,
+                purchase_cost=float(row["purchase_cost"]) if (row.get("purchase_cost") or "").strip() else 0.0,
+                vin=(row.get("vin") or "").strip() or None,
+                color=(row.get("color") or "").strip() or None,
+            )
+            vehicle = await vehicle_svc.create_vehicle(
+                payload=payload,
+                actor_user_id=current_user.user_id,
+                db=db,
+                request=request,
+            )
+            created_ids.append(vehicle.vehicle_id)
+        except Exception as e:
+            errors.append({"row": row_num, "registration_no": reg_no, "error": str(e)})
+
+    return {
+        "created_count": len(created_ids),
+        "failed_count": len(errors),
+        "created_ids": created_ids,
+        "errors": errors,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -149,6 +224,79 @@ async def get_vehicle(
 
 
 # ---------------------------------------------------------------------------
+# POST /vehicles/bulk-import — FR-VA-04 Bulk CSV vehicle import
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/bulk-import",
+    summary="FR-VA-04 — Bulk import vehicles from CSV",
+)
+async def bulk_import_vehicles(
+    request: Request,
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_role(*_WRITE_ROLES)),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Bulk register vehicles from a CSV file.
+    Expected columns: registration_no, vehicle_type, fuel_type, make, model, year, purchase_cost, vin, color
+    """
+    raw = await file.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV file must be UTF-8 encoded.",
+        )
+
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames or "registration_no" not in reader.fieldnames:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV must include a 'registration_no' header column.",
+        )
+
+    created_ids: list[str] = []
+    errors: list[dict] = []
+
+    for row_num, row in enumerate(reader, start=2):
+        reg_no = (row.get("registration_no") or "").strip().upper()
+        if not reg_no:
+            errors.append({"row": row_num, "registration_no": "", "error": "Missing registration_no"})
+            continue
+
+        try:
+            payload = VehicleCreateRequest(
+                registration_no=reg_no,
+                vehicle_type=VehicleType((row.get("vehicle_type") or "4W").strip()),
+                fuel_type=FuelType((row.get("fuel_type") or "Petrol").strip()),
+                make=(row.get("make") or "").strip() or None,
+                model=(row.get("model") or "").strip() or None,
+                year=int(row["year"]) if (row.get("year") or "").strip() else None,
+                purchase_cost=float(row["purchase_cost"]) if (row.get("purchase_cost") or "").strip() else 0.0,
+                vin=(row.get("vin") or "").strip() or None,
+                color=(row.get("color") or "").strip() or None,
+            )
+            vehicle = await vehicle_svc.create_vehicle(
+                payload=payload,
+                actor_user_id=current_user.user_id,
+                db=db,
+                request=request,
+            )
+            created_ids.append(vehicle.vehicle_id)
+        except Exception as e:
+            errors.append({"row": row_num, "registration_no": reg_no, "error": str(e)})
+
+    return {
+        "created_count": len(created_ids),
+        "failed_count": len(errors),
+        "created_ids": created_ids,
+        "errors": errors,
+    }
+
+
+# ---------------------------------------------------------------------------
 # PATCH /vehicles/{vehicle_id} — Partial update
 # ---------------------------------------------------------------------------
 
@@ -179,6 +327,79 @@ async def update_vehicle(
     if not vehicle:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle not found.")
     return _to_response(vehicle)
+
+
+# ---------------------------------------------------------------------------
+# POST /vehicles/bulk-import — FR-VA-04 Bulk CSV vehicle import
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/bulk-import",
+    summary="FR-VA-04 — Bulk import vehicles from CSV",
+)
+async def bulk_import_vehicles(
+    request: Request,
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_role(*_WRITE_ROLES)),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Bulk register vehicles from a CSV file.
+    Expected columns: registration_no, vehicle_type, fuel_type, make, model, year, purchase_cost, vin, color
+    """
+    raw = await file.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV file must be UTF-8 encoded.",
+        )
+
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames or "registration_no" not in reader.fieldnames:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV must include a 'registration_no' header column.",
+        )
+
+    created_ids: list[str] = []
+    errors: list[dict] = []
+
+    for row_num, row in enumerate(reader, start=2):
+        reg_no = (row.get("registration_no") or "").strip().upper()
+        if not reg_no:
+            errors.append({"row": row_num, "registration_no": "", "error": "Missing registration_no"})
+            continue
+
+        try:
+            payload = VehicleCreateRequest(
+                registration_no=reg_no,
+                vehicle_type=VehicleType((row.get("vehicle_type") or "4W").strip()),
+                fuel_type=FuelType((row.get("fuel_type") or "Petrol").strip()),
+                make=(row.get("make") or "").strip() or None,
+                model=(row.get("model") or "").strip() or None,
+                year=int(row["year"]) if (row.get("year") or "").strip() else None,
+                purchase_cost=float(row["purchase_cost"]) if (row.get("purchase_cost") or "").strip() else 0.0,
+                vin=(row.get("vin") or "").strip() or None,
+                color=(row.get("color") or "").strip() or None,
+            )
+            vehicle = await vehicle_svc.create_vehicle(
+                payload=payload,
+                actor_user_id=current_user.user_id,
+                db=db,
+                request=request,
+            )
+            created_ids.append(vehicle.vehicle_id)
+        except Exception as e:
+            errors.append({"row": row_num, "registration_no": reg_no, "error": str(e)})
+
+    return {
+        "created_count": len(created_ids),
+        "failed_count": len(errors),
+        "created_ids": created_ids,
+        "errors": errors,
+    }
 
 
 # ---------------------------------------------------------------------------

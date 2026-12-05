@@ -15,6 +15,7 @@ from sqlalchemy import (
     Enum as SAEnum,
     ForeignKey,
     String,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -160,3 +161,25 @@ class RefreshToken(Base):
 
     # relationships
     user: Mapped["User"] = relationship("User", back_populates="refresh_tokens")
+
+
+# ---------------------------------------------------------------------------
+# CustomRole (Phase 2 — FR-UM-02)
+# ---------------------------------------------------------------------------
+
+class CustomRole(Base):
+    """
+    Granular custom roles created by SuperAdmin (FR-UM-02).
+    Permissions are stored as JSON: {"vehicles": ["R", "C", "U"], ...}.
+    """
+    __tablename__ = "custom_roles"
+
+    custom_role_id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    name: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    permissions_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, nullable=False
+    )

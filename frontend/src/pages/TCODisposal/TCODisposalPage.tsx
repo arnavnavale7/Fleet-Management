@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, TrendingUp, CheckCircle, XCircle, DollarSign, Archive } from 'lucide-react';
+import { AlertTriangle, TrendingUp, CheckCircle, XCircle, DollarSign, Archive, Download, Clock } from 'lucide-react';
 import { getVehicleCost, getDisposalThresholdAlerts, type VehicleCost, type ThresholdAlert } from '../../api/cost';
 import { listDisposals, requestDisposal, reviewDisposal, finalizeDisposal, type DisposalRecord } from '../../api/disposal';
+import { downloadTcoCsv, listWorkflowApprovals, actOnWorkflowApproval, checkWorkflowSla, type WorkflowApproval } from '../../api/phase2';
 import { getVehicles, type Vehicle } from '../../api/vehicles';
 import { useAuth } from '../../context/AuthContext';
 import '../shared.css';
@@ -9,7 +10,8 @@ import './TCODisposal.css';
 
 export default function TCODisposalPage() {
   const { role } = useAuth();
-  const [activeTab, setActiveTab] = useState<'tco' | 'disposal'>('tco');
+  const [activeTab, setActiveTab] = useState<'tco' | 'disposal' | 'workflows'>('tco');
+  const [workflows, setWorkflows] = useState<WorkflowApproval[]>([]);
   
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [selectedVehicle, setSelectedVehicle] = useState('');
@@ -35,14 +37,16 @@ export default function TCODisposalPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [v, a, d] = await Promise.all([
+      const [v, a, d, wf] = await Promise.all([
         getVehicles({ limit: 200 }),
         getDisposalThresholdAlerts(50), // Warn if > 50%
-        listDisposals({ limit: 100 })
+        listDisposals({ limit: 100 }),
+        listWorkflowApprovals().catch(() => [])
       ]);
       setVehicles(v.vehicles);
       setAlerts(a);
       setDisposals(d.disposals || []);
+      setWorkflows(wf);
     } catch (e) {
       console.error(e);
     } finally {
@@ -111,9 +115,26 @@ export default function TCODisposalPage() {
     <div>
       <div className="page-header">
         <h1 className="page-title">Cost & Disposal</h1>
+        {activeTab === 'tco' && (
+          <button className="secondary-btn" onClick={() => downloadTcoCsv()}>
+            <Download size={18} /> Export TCO CSV
+          </button>
+        )}
         {canRequest && activeTab === 'disposal' && (
           <button className="primary-btn" onClick={() => { setActionError(''); setRequestForm({ vehicle_id: '', reason: '' }); setShowRequestModal(true); }}>
             <Archive size={18} /> Request Disposal
+          </button>
+        )}
+        {canApprove && activeTab === 'workflows' && (
+          <button
+            className="secondary-btn"
+            onClick={async () => {
+              const res = await checkWorkflowSla();
+              alert(`SLA check complete. Escalated: ${res.escalated_count}`);
+              fetchData();
+            }}
+          >
+            <Clock size={18} /> Check & Escalate SLAs
           </button>
         )}
       </div>
@@ -124,6 +145,9 @@ export default function TCODisposalPage() {
         </button>
         <button className={`tab-btn ${activeTab === 'disposal' ? 'active' : ''}`} style={{ padding: '0.75rem 1.5rem', background: 'none', border: 'none', borderBottom: `2px solid ${activeTab === 'disposal' ? '#0ea5e9' : 'transparent'}`, fontWeight: 500, color: activeTab === 'disposal' ? '#0ea5e9' : '#64748b', cursor: 'pointer' }} onClick={() => setActiveTab('disposal')}>
           Disposal Workflow
+        </button>
+        <button className={`tab-btn ${activeTab === 'workflows' ? 'active' : ''}`} style={{ padding: '0.75rem 1.5rem', background: 'none', border: 'none', borderBottom: `2px solid ${activeTab === 'workflows' ? '#0ea5e9' : 'transparent'}`, fontWeight: 500, color: activeTab === 'workflows' ? '#0ea5e9' : '#64748b', cursor: 'pointer' }} onClick={() => setActiveTab('workflows')}>
+          Approval Chains & SLA ({workflows.length})
         </button>
       </div>
 
@@ -192,7 +216,7 @@ export default function TCODisposalPage() {
             )}
           </div>
         </div>
-      ) : (
+      ) : activeTab === 'disposal' ? (
         <div className="disposal-queue">
           <div className="data-table-container">
             <table className="data-table">
@@ -243,6 +267,75 @@ export default function TCODisposalPage() {
               </tbody>
             </table>
           </div>
+        </div>
+      ) : (
+        <div className="data-table-container">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Chain</th>
+                <th>Current Step</th>
+                <th>SLA Deadline</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {workflows.length === 0 ? (
+                <tr><td colSpan={6} style={{ textAlign: 'center', padding: '2rem', color: '#64748b' }}>No workflow approval items yet.</td></tr>
+              ) : workflows.map((w) => (
+                <tr key={w.request_id}>
+                  <td style={{ fontWeight: 600 }}>{w.request_type}</td>
+                  <td>{w.chain.join(' → ')}</td>
+                  <td>{w.current_step_role}</td>
+                  <td>{w.sla_deadline ? w.sla_deadline.replace('T', ' ').slice(0, 16) : '—'}</td>
+                  <td>
+                    <span className={`status-badge ${w.status === 'Approved' ? 'status-active' : w.status === 'SLA_Breached' || w.status === 'Rejected' ? 'status-disposed' : 'status-maintenance'}`}>
+                      {w.status}
+                    </span>
+                  </td>
+                  <td>
+                    {(w.status === 'Pending' || w.status === 'SLA_Breached') && (canApprove || role === 'Accounts') && (
+                      <div style={{ display: 'flex', gap: '0.4rem' }}>
+                        <button
+                          className="action-btn success"
+                          onClick={async () => {
+                            const remarks = window.prompt('Enter approval remarks:') || '';
+                            if (!remarks.trim()) return;
+                            try {
+                              await actOnWorkflowApproval(w.request_id, 'Approve', remarks);
+                              fetchData();
+                            } catch (err: any) {
+                              alert(err.response?.data?.detail || 'Action failed.');
+                            }
+                          }}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          className="action-btn"
+                          style={{ color: '#b91c1c' }}
+                          onClick={async () => {
+                            const remarks = window.prompt('Enter rejection remarks:') || '';
+                            if (!remarks.trim()) return;
+                            try {
+                              await actOnWorkflowApproval(w.request_id, 'Reject', remarks);
+                              fetchData();
+                            } catch (err: any) {
+                              alert(err.response?.data?.detail || 'Action failed.');
+                            }
+                          }}
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Search, Plus, Filter, UserCheck } from 'lucide-react';
+import { Search, Plus, Filter, UserCheck, Upload } from 'lucide-react';
 import { getVehicles, updateVehicle, type Vehicle } from '../../api/vehicles';
+import { bulkImportVehicles, type BulkImportResult } from '../../api/phase2';
 import { getUsers, type User } from '../../api/users';
 import { useAuth } from '../../context/AuthContext';
 import AddVehicleModal from './AddVehicleModal';
@@ -20,6 +21,10 @@ export default function VehicleList() {
   const [status, setStatus] = useState('');
 
   const [showAddModal, setShowAddModal] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<BulkImportResult | null>(null);
 
   const fetchVehicles = async () => {
     setLoading(true);
@@ -80,6 +85,23 @@ export default function VehicleList() {
     }
   };
 
+  const handleBulkImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!csvFile) return;
+    setImporting(true);
+    try {
+      const res = await bulkImportVehicles(csvFile);
+      setImportResult(res);
+      if (res.created_count > 0) {
+        fetchVehicles();
+      }
+    } catch (err: any) {
+      alert(err.response?.data?.detail || 'CSV import failed.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const getStatusClass = (status: string) => {
     const s = status.toUpperCase();
     if (s.includes('ACTIVE')) return 'status-active';
@@ -99,10 +121,23 @@ export default function VehicleList() {
       <div className="page-header">
         <h1 className="page-title">Vehicles</h1>
         {canAddVehicle && (
-          <button className="primary-btn" onClick={() => setShowAddModal(true)}>
-            <Plus size={20} />
-            Add Vehicle
-          </button>
+          <div style={{ display: 'flex', gap: '0.75rem' }}>
+            <button
+              className="secondary-btn"
+              onClick={() => {
+                setImportResult(null);
+                setCsvFile(null);
+                setShowImportModal(true);
+              }}
+            >
+              <Upload size={18} />
+              Import CSV
+            </button>
+            <button className="primary-btn" onClick={() => setShowAddModal(true)}>
+              <Plus size={20} />
+              Add Vehicle
+            </button>
+          </div>
         )}
       </div>
 
@@ -222,6 +257,48 @@ export default function VehicleList() {
             fetchVehicles();
           }}
         />
+      )}
+
+      {showImportModal && (
+        <div className="modal-overlay">
+          <div className="modal-content">
+            <div className="modal-header">
+              <h3>Bulk Import Vehicles (CSV)</h3>
+              <button className="close-btn" onClick={() => setShowImportModal(false)}>×</button>
+            </div>
+            <p style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '1rem' }}>
+              Required header: <code>registration_no</code>. Optional: <code>vehicle_type, fuel_type, make, model, year, purchase_cost</code>.
+            </p>
+            <form onSubmit={handleBulkImport}>
+              <div className="form-group">
+                <input
+                  type="file"
+                  accept=".csv"
+                  required
+                  onChange={(e) => setCsvFile(e.target.files?.[0] || null)}
+                />
+              </div>
+              {importResult && (
+                <div style={{ padding: '0.75rem', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0', marginBottom: '1rem', fontSize: '0.85rem' }}>
+                  <div><strong>Created:</strong> {importResult.created_count} | <strong>Failed:</strong> {importResult.failed_count}</div>
+                  {importResult.errors.slice(0, 5).map((err, i) => (
+                    <div key={i} style={{ color: '#dc2626', marginTop: '0.25rem' }}>
+                      Row {err.row} ({err.registration_no || 'N/A'}): {err.error}
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div className="form-actions">
+                <button type="button" className="secondary-btn" onClick={() => setShowImportModal(false)}>
+                  Close
+                </button>
+                <button type="submit" className="primary-btn" disabled={importing || !csvFile}>
+                  {importing ? 'Importing...' : 'Upload & Import'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   );

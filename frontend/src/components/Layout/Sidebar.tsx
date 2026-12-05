@@ -8,6 +8,7 @@ import {
   Wrench,
   ShieldCheck,
   TrendingUp,
+  Settings,
   Users,
   ClipboardList,
   LogOut
@@ -30,6 +31,7 @@ const navItems: NavItem[] = [
   { name: 'TCO & Disposal', path: '/tco', icon: <TrendingUp size={20} />, roles: ['Accounts', 'Manager', 'SuperAdmin'] },
   { name: 'Audit Log', path: '/audit', icon: <ClipboardList size={20} />, roles: ['SuperAdmin', 'Manager'] },
   { name: 'Users', path: '/users', icon: <Users size={20} />, roles: ['SuperAdmin'] },
+  { name: 'Settings', path: '/settings', icon: <Settings size={20} />, roles: ['SuperAdmin'] },
 ];
 
 export default function Sidebar() {

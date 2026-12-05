@@ -10,6 +10,7 @@ Start with:
     uvicorn app.main:app --host 0.0.0.0     (Railway/Render)
 """
 
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -29,17 +30,24 @@ from app.disposal.router import router as disposal_router
 from app.integrations.upload_router import router as upload_router
 from app.audit.router import router as audit_router
 from app.user.router import router as user_router
+from app.user.roles_router import router as roles_router
 from app.notification.router import router as notification_router
+from app.tenant.router import router as tenant_router
+from app.workflow.router import router as workflow_router
+from app.scheduler import scheduler_loop
 
 
 # ── Lifespan (startup / shutdown) ─────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Nothing to initialise at startup for now (connection pool is lazy).
-    # Phase 2: start background scheduler for compliance-check job here.
+    # Start background scheduler for compliance, maintenance & SLA breach checks (Phase 2).
+    scheduler_task = asyncio.create_task(scheduler_loop(interval_seconds=3600))
     yield
-    # Shutdown: dispose the engine so connections are cleanly closed.
-    # Use sync_engine.dispose() directly — avoids greenlet dependency on Python 3.14.
+    scheduler_task.cancel()
+    try:
+        await scheduler_task
+    except asyncio.CancelledError:
+        pass
     from app.database import engine
     engine.sync_engine.dispose()
 
@@ -81,7 +89,10 @@ app.include_router(disposal_router,    prefix=API_PREFIX)
 app.include_router(upload_router,      prefix=API_PREFIX)
 app.include_router(audit_router,       prefix=API_PREFIX)
 app.include_router(user_router,        prefix=API_PREFIX)
+app.include_router(roles_router,       prefix=API_PREFIX)
 app.include_router(notification_router,prefix=API_PREFIX)
+app.include_router(tenant_router,      prefix=API_PREFIX)
+app.include_router(workflow_router,    prefix=API_PREFIX)
 
 
 # ── Health check ──────────────────────────────────────────────────────────────
