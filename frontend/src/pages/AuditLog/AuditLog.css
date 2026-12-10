@@ -59,7 +59,7 @@
 }
 
 .audit-row-expanded {
-  background: #f0f9ff;
+  background: var(--accent-soft);
 }
 
 .audit-ts {
@@ -107,9 +107,9 @@
 
 /* Detail expanded row */
 .audit-detail-row td {
-  background: #f8fafc;
-  padding: 1rem 1.5rem;
-  border-bottom: 2px solid #0ea5e9;
+  background: var(--bg-subtle);
+  padding: var(--space-4) var(--space-6);
+  border-bottom: 2px solid var(--accent);
 }
 
 .audit-detail {
@@ -209,9 +209,19 @@
 .loading-state,
 .empty-state {
   text-align: center;
-  padding: 3rem;
-  color: #94a3b8;
-  background: white;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
+  padding: var(--space-10);
+  color: var(--text-muted);
+  background: var(--bg-surface);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+@media (max-width: 768px) {
+  .diff-row {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+  .diff-arrow {
+    text-align: left;
+  }
 }

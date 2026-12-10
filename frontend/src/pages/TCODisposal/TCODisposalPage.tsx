@@ -2,7 +2,22 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, TrendingUp, CheckCircle, XCircle, DollarSign, Archive, Download, Clock } from 'lucide-react';
 import { getVehicleCost, getDisposalThresholdAlerts, type VehicleCost, type ThresholdAlert } from '../../api/cost';
 import { listDisposals, requestDisposal, reviewDisposal, finalizeDisposal, type DisposalRecord } from '../../api/disposal';
-import { downloadTcoCsv, listWorkflowApprovals, actOnWorkflowApproval, checkWorkflowSla, type WorkflowApproval } from '../../api/phase2';
+import {
+  downloadTcoCsv,
+  listWorkflowApprovals,
+  actOnWorkflowApproval,
+  checkWorkflowSla,
+  getFleetTcoAnalytics,
+  getFuelEfficiencyReport,
+  type WorkflowApproval,
+  type FleetTcoAnalytics,
+  type FuelEfficiencyRow,
+} from '../../api/phase2';
+import {
+  CostBreakdownDonut,
+  VehicleTcoBarChart,
+  FuelEfficiencyLeaderboard,
+} from '../../components/Charts/FleetCharts';
 import { getVehicles, type Vehicle } from '../../api/vehicles';
 import { useAuth } from '../../context/AuthContext';
 import '../shared.css';
@@ -12,6 +27,8 @@ export default function TCODisposalPage() {
   const { role } = useAuth();
   const [activeTab, setActiveTab] = useState<'tco' | 'disposal' | 'workflows'>('tco');
   const [workflows, setWorkflows] = useState<WorkflowApproval[]>([]);
+  const [fleetAnalytics, setFleetAnalytics] = useState<FleetTcoAnalytics | null>(null);
+  const [efficiencyRows, setEfficiencyRows] = useState<FuelEfficiencyRow[]>([]);
   
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [selectedVehicle, setSelectedVehicle] = useState('');
@@ -37,16 +54,20 @@ export default function TCODisposalPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [v, a, d, wf] = await Promise.all([
+      const [v, a, d, wf, analyticsRes, effRes] = await Promise.all([
         getVehicles({ limit: 200 }),
         getDisposalThresholdAlerts(50), // Warn if > 50%
         listDisposals({ limit: 100 }),
-        listWorkflowApprovals().catch(() => [])
+        listWorkflowApprovals().catch(() => []),
+        getFleetTcoAnalytics().catch(() => null),
+        getFuelEfficiencyReport().catch(() => []),
       ]);
       setVehicles(v.vehicles);
       setAlerts(a);
       setDisposals(d.disposals || []);
       setWorkflows(wf);
+      setFleetAnalytics(analyticsRes);
+      setEfficiencyRows(effRes);
     } catch (e) {
       console.error(e);
     } finally {
@@ -169,6 +190,13 @@ export default function TCODisposalPage() {
               ))}
             </div>
           )}
+
+          {/* Visual Fleet Charts & Fuel Efficiency Leaderboard */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 'var(--space-5)', marginBottom: 'var(--space-6)' }}>
+            {fleetAnalytics && <CostBreakdownDonut totals={fleetAnalytics.totals} />}
+            {fleetAnalytics && <VehicleTcoBarChart vehicles={fleetAnalytics.vehicles} />}
+            <FuelEfficiencyLeaderboard rows={efficiencyRows} />
+          </div>
 
           {/* TCO Calculator */}
           <div className="tco-dashboard">

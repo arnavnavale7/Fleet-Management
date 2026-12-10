@@ -11,7 +11,9 @@ import {
   Settings,
   Users,
   ClipboardList,
-  LogOut
+  LogOut,
+  Truck,
+  X
 } from 'lucide-react';
 import './Layout.css';
 
@@ -34,16 +36,36 @@ const navItems: NavItem[] = [
   { name: 'Settings', path: '/settings', icon: <Settings size={20} />, roles: ['SuperAdmin'] },
 ];
 
-export default function Sidebar() {
+interface SidebarProps {
+  isOpen?: boolean;
+  onClose?: () => void;
+}
+
+export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const { role, logout } = useAuth();
 
   // Filter nav items based on user role (RBAC matrix)
   const allowedNavItems = navItems.filter((item) => role && item.roles.includes(role));
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar ${isOpen ? 'open' : ''}`} aria-label="Main Navigation">
       <div className="sidebar-header">
-        <h2>FleetMX</h2>
+        <div className="brand-lockup">
+          <span className="brand-icon" aria-hidden="true">
+            <Truck size={18} />
+          </span>
+          <h2>Eagle Security</h2>
+        </div>
+        {onClose && (
+          <button
+            type="button"
+            className="sidebar-close-btn"
+            onClick={onClose}
+            aria-label="Close navigation menu"
+          >
+            <X size={18} />
+          </button>
+        )}
       </div>
       
       <nav className="sidebar-nav">
@@ -51,6 +73,8 @@ export default function Sidebar() {
           <NavLink
             key={item.path}
             to={item.path}
+            end={item.path === '/'}
+            onClick={() => onClose?.()}
             className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
           >
             {item.icon}

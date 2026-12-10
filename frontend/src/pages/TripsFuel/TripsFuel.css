@@ -1,60 +1,64 @@
 .tabs-container {
   display: flex;
-  border-bottom: 1px solid #e2e8f0;
-  margin-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border-subtle);
+  margin-bottom: var(--space-5);
+  gap: var(--space-2);
+  overflow-x: auto;
 }
 
 .tab-btn {
-  padding: 0.75rem 1.5rem;
+  padding: var(--space-3) var(--space-4);
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
-  font-size: 1rem;
+  font-size: 0.9375rem;
   font-weight: 500;
-  color: #64748b;
+  color: var(--text-muted);
   cursor: pointer;
-  transition: all 0.2s;
+  white-space: nowrap;
+  transition: color var(--transition-fast), border-color var(--transition-fast);
 }
 
 .tab-btn:hover {
-  color: #334155;
+  color: var(--text-primary);
 }
 
 .tab-btn.active {
-  color: #0ea5e9;
-  border-bottom-color: #0ea5e9;
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  font-weight: 600;
 }
 
 .anomaly-badge {
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem 0.5rem;
-  background-color: #fef2f2;
-  color: #b91c1c;
-  border-radius: 9999px;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  background-color: var(--danger-bg);
+  color: var(--danger-text);
+  border-radius: var(--radius-full);
   font-size: 0.75rem;
   font-weight: 600;
 }
 
 .queue-container {
-  background: #fffbeb;
-  border: 1px solid #fcd34d;
-  border-radius: 8px;
-  padding: 1rem;
-  margin-bottom: 2rem;
+  background: var(--warning-bg);
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  margin-bottom: var(--space-6);
 }
 
 .queue-title {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  color: #92400e;
+  gap: var(--space-2);
+  color: var(--warning-text);
   font-weight: 600;
-  margin-bottom: 1rem;
+  margin-bottom: var(--space-3);
 }
 
 .action-bar {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--space-2);
 }

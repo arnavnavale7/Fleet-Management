@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ShieldCheck } from 'lucide-react';
 import apiClient from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import BlueMatrixBg from './BlueMatrixBg';
 import './Login.css';
 
 export default function Login() {
@@ -30,10 +32,14 @@ export default function Login() {
 
   return (
     <div className="login-container">
+      <BlueMatrixBg />
       <div className="login-card">
         <div className="login-header">
-          <h1>FleetMX</h1>
-          <p>Sign in to your account</p>
+          <div className="login-logo-badge" aria-hidden="true">
+            <ShieldCheck size={26} color="#ffffff" />
+          </div>
+          <h1>Eagle Security</h1>
+          <p>Sign in to Fleet Operations Portal</p>
         </div>
 
         {error && <div className="error-message">{error}</div>}

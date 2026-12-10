@@ -35,12 +35,27 @@ class VehicleCreateRequest(BaseModel):
     @field_validator("registration_no")
     @classmethod
     def registration_no_format(cls, v: str) -> str:
+        import re
         v = v.strip().upper()
         if not v:
             raise ValueError("registration_no cannot be empty.")
         if len(v) > 20:
             raise ValueError("registration_no must be 20 characters or fewer.")
+        if not re.match(r"^(?=.*[A-Z])(?=.*[0-9])[A-Z0-9-]{6,20}$", v):
+            raise ValueError(
+                "registration_no must be 6-20 alphanumeric characters containing both letters and digits (e.g. MH12AB1234)."
+            )
         return v
+
+    @field_validator("make", "model")
+    @classmethod
+    def clean_make_model(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        v = v.strip()
+        if v and len(v) < 2:
+            raise ValueError("Make/Model must be at least 2 characters.")
+        return v or None
 
     @field_validator("year")
     @classmethod

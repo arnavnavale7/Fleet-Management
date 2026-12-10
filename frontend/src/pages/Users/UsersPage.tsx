@@ -62,6 +62,20 @@ export default function UsersPage() {
     }
   }, [activeTab]);
 
+  const formatApiError = (err: any, fallback: string): string => {
+    const detail = err?.response?.data?.detail;
+    if (Array.isArray(detail)) {
+      return detail.map((d: any) => d?.msg || JSON.stringify(d)).join(', ');
+    }
+    if (typeof detail === 'string' && detail.trim()) {
+      return detail;
+    }
+    if (err?.code === 'ECONNABORTED') {
+      return 'Request timed out. Please check if the backend server is running.';
+    }
+    return err?.message || fallback;
+  };
+
   const handleCreateRole = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -73,7 +87,7 @@ export default function UsersPage() {
       setRoleForm({ name: '', description: '', modules: ['vehicles', 'trips'] });
       fetchRoles();
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to create role.');
+      setError(formatApiError(err, 'Failed to create role.'));
     }
   };
 
@@ -104,7 +118,7 @@ export default function UsersPage() {
       setShowAddModal(false);
       fetchUsers();
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to create user.');
+      setError(formatApiError(err, 'Failed to create user.'));
     } finally {
       setSaving(false);
     }

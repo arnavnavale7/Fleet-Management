@@ -34,6 +34,7 @@ from app.user.roles_router import router as roles_router
 from app.notification.router import router as notification_router
 from app.tenant.router import router as tenant_router
 from app.workflow.router import router as workflow_router
+from app.incident.router import router as incident_router
 from app.scheduler import scheduler_loop
 
 
@@ -93,6 +94,7 @@ app.include_router(roles_router,       prefix=API_PREFIX)
 app.include_router(notification_router,prefix=API_PREFIX)
 app.include_router(tenant_router,      prefix=API_PREFIX)
 app.include_router(workflow_router,    prefix=API_PREFIX)
+app.include_router(incident_router,    prefix=API_PREFIX)
 
 
 # ── Health check ──────────────────────────────────────────────────────────────

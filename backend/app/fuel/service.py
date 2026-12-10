@@ -40,9 +40,9 @@ async def create_fuel_entry(
     if not vehicle:
         raise ValueError(f"Vehicle '{payload.vehicle_id}' not found.")
 
-    # FR-TF-05: anomaly check for fuel quantity
+    # FR-TF-05: anomaly check for fuel quantity; all fuel entries require manual review
     anomaly_flag = check_fuel_anomaly(payload.quantity_litres)
-    status = FuelStatus.PENDING_APPROVAL if anomaly_flag else FuelStatus.APPROVED
+    status = FuelStatus.PENDING_APPROVAL
 
     entry = FuelEntry(
         vehicle_id=payload.vehicle_id,
@@ -198,7 +198,7 @@ async def fuel_efficiency_report(
             func.count(Trip.trip_id).label("total_trips"),
             func.coalesce(func.sum(Trip.distance_km), 0).label("total_distance_km"),
         )
-        .where(Trip.status == TripStatus.APPROVED.value)
+        .where(Trip.status.in_([TripStatus.APPROVED.value, TripStatus.SUBMITTED.value]))
         .group_by(Trip.vehicle_id)
     )
     if vehicle_id:

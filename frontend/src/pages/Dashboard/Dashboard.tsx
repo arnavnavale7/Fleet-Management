@@ -8,6 +8,13 @@ import { getMaintenance, type MaintenanceRecord } from '../../api/maintenance';
 import { getPendingFuel, type FuelListResponse } from '../../api/fuel';
 import { getDisposalThresholdAlerts, type ThresholdAlert } from '../../api/cost';
 import { listDisposals, type DisposalListResponse } from '../../api/disposal';
+import {
+  getFleetTcoAnalytics,
+  getFuelEfficiencyReport,
+  type FleetTcoAnalytics,
+  type FuelEfficiencyRow,
+} from '../../api/phase2';
+import { CostBreakdownDonut, FuelEfficiencyLeaderboard } from '../../components/Charts/FleetCharts';
 import '../shared.css';
 import './Dashboard.css';
 
@@ -23,6 +30,8 @@ export default function Dashboard() {
   const [fuelPending, setFuelPending] = useState(0);
   const [tcoAlerts, setTcoAlerts] = useState<ThresholdAlert[]>([]);
   const [disposalPending, setDisposalPending] = useState(0);
+  const [tcoAnalytics, setTcoAnalytics] = useState<FleetTcoAnalytics | null>(null);
+  const [efficiencyRows, setEfficiencyRows] = useState<FuelEfficiencyRow[]>([]);
 
   useEffect(() => {
     let isMounted = true;
@@ -60,6 +69,17 @@ export default function Dashboard() {
         if (results[3].status === 'fulfilled') setFuelPending((results[3].value as FuelListResponse).total || 0);
         if (results[4].status === 'fulfilled') setTcoAlerts(results[4].value as ThresholdAlert[]);
         if (results[5].status === 'fulfilled') setDisposalPending((results[5].value as DisposalListResponse).total || 0);
+
+        if (role !== 'Driver') {
+          const [tcoRes, effRes] = await Promise.allSettled([
+            getFleetTcoAnalytics(),
+            getFuelEfficiencyReport(),
+          ]);
+          if (isMounted) {
+            if (tcoRes.status === 'fulfilled') setTcoAnalytics(tcoRes.value);
+            if (effRes.status === 'fulfilled') setEfficiencyRows(effRes.value);
+          }
+        }
 
       } catch (e) {
         console.error("Dashboard fetch error", e);
@@ -198,6 +218,13 @@ export default function Dashboard() {
           </div>
         )}
       </div>
+
+      {!showDriver && (tcoAnalytics || efficiencyRows.length > 0) && (
+        <div className="dashboard-grid" style={{ marginTop: 'var(--space-6)' }}>
+          {tcoAnalytics && <CostBreakdownDonut totals={tcoAnalytics.totals} />}
+          <FuelEfficiencyLeaderboard rows={efficiencyRows} />
+        </div>
+      )}
     </div>
   );
 }

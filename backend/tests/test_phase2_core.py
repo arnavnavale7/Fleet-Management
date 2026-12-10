@@ -273,3 +273,72 @@ class TestPhase2Core:
         # Periodic scheduler pass runs cleanly
         summary = await run_periodic_checks_once(db_session)
         assert "sla_escalated" in summary
+
+    async def test_sos_panic_alert_notifies_supervisors(
+        self, client: AsyncClient, admin_token: str, driver_token: str, db_session: AsyncSession
+    ):
+        sos_resp = await client.post(
+            "/api/v1/notifications/sos",
+            json={"lat": 19.076, "lng": 72.8777, "message": "Flat tire on highway"},
+            headers={"Authorization": f"Bearer {driver_token}"},
+        )
+        assert sos_resp.status_code == 201, sos_resp.text
+        assert sos_resp.json()["status"] == "dispatched"
+        assert sos_resp.json()["notified_count"] >= 1
+
+        notif_res = await db_session.execute(
+            select(Notification).where(Notification.title == "🚨 SOS PANIC ALERT")
+        )
+        assert len(notif_res.scalars().all()) >= 1
+
+    async def test_trip_accident_incident_with_photos_and_gps(
+        self, client: AsyncClient, admin_token: str, driver_token: str, db_session: AsyncSession
+    ):
+        veh_resp = await client.post(
+            "/api/v1/vehicles",
+            json={
+                "registration_no": "MH12INC999",
+                "vehicle_type": "4W",
+                "fuel_type": "Petrol",
+                "make": "Tata",
+                "model": "Nexon",
+                "year": 2025,
+                "purchase_cost": 900000,
+            },
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert veh_resp.status_code == 201
+        vid = veh_resp.json()["vehicle_id"]
+
+        inc_resp = await client.post(
+            "/api/v1/incidents",
+            json={
+                "vehicle_id": vid,
+                "severity": "Severe",
+                "title": "Side mirror & bumper collision",
+                "description": "Minor collision near toll booth",
+                "lat": 19.12345,
+                "lng": 72.98765,
+                "location_text": "Thane Toll Plaza",
+                "photos": ["data:image/jpeg;base64,/9j/4AAQSkZJRg=="],
+            },
+            headers={"Authorization": f"Bearer {driver_token}"},
+        )
+        assert inc_resp.status_code == 201, inc_resp.text
+        inc_data = inc_resp.json()
+        assert inc_data["severity"] == "Severe"
+        assert len(inc_data["photos"]) == 1
+        assert inc_data["status"] == "Reported"
+
+        # Admin lists and resolves the incident
+        list_resp = await client.get("/api/v1/incidents", headers={"Authorization": f"Bearer {admin_token}"})
+        assert list_resp.status_code == 200
+        assert len(list_resp.json()) >= 1
+
+        upd = await client.patch(
+            f"/api/v1/incidents/{inc_data['incident_id']}",
+            json={"status": "Resolved"},
+            headers={"Authorization": f"Bearer {admin_token}"},
+        )
+        assert upd.status_code == 200
+        assert upd.json()["status"] == "Resolved"

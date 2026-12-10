@@ -140,7 +140,50 @@ export const checkWorkflowSla = async (): Promise<{ escalated_count: number }> =
   return data;
 };
 
-// ── TCO CSV Export ──────────────────────────────────────────────────────────
+// ── TCO Analytics, Fuel Efficiency & CSV Export ─────────────────────────────
+
+export interface FleetTcoVehicle {
+  vehicle_id: string;
+  registration_no: string;
+  vehicle_type: string;
+  purchase_cost: number;
+  maintenance_cost_ytd: number;
+  fuel_cost_ytd: number;
+  insurance_cost_ytd: number;
+  tco: number;
+}
+
+export interface FleetTcoAnalytics {
+  vehicle_count: number;
+  totals: {
+    purchase_cost: number;
+    maintenance_cost_ytd: number;
+    fuel_cost_ytd: number;
+    insurance_cost_ytd: number;
+    tco: number;
+  };
+  vehicles: FleetTcoVehicle[];
+}
+
+export interface FuelEfficiencyRow {
+  vehicle_id: string;
+  registration_no: string;
+  total_distance_km: number;
+  total_fuel_litres: number;
+  total_fuel_cost_inr: number;
+  avg_kmpl: number | null;
+  total_trips: number;
+}
+
+export const getFleetTcoAnalytics = async (): Promise<FleetTcoAnalytics> => {
+  const { data } = await apiClient.get('/costs/analytics');
+  return data;
+};
+
+export const getFuelEfficiencyReport = async (): Promise<FuelEfficiencyRow[]> => {
+  const { data } = await apiClient.get('/fuel/report/efficiency');
+  return data;
+};
 
 export const downloadTcoCsv = async (): Promise<void> => {
   const response = await apiClient.get('/costs/export', { responseType: 'blob' });
@@ -152,4 +195,35 @@ export const downloadTcoCsv = async (): Promise<void> => {
   link.click();
   link.remove();
   window.URL.revokeObjectURL(url);
+};
+
+// ── Incidents / Accidents ───────────────────────────────────────────────────
+
+export interface IncidentRecord {
+  incident_id: string;
+  vehicle_id: string;
+  driver_id: string;
+  trip_id: string | null;
+  severity: 'Minor' | 'Moderate' | 'Severe' | 'Critical';
+  title: string;
+  description: string;
+  lat: number | null;
+  lng: number | null;
+  location_text: string | null;
+  photos: string[];
+  status: 'Reported' | 'UnderReview' | 'Resolved';
+  created_at: string;
+}
+
+export const listIncidents = async (): Promise<IncidentRecord[]> => {
+  const { data } = await apiClient.get('/incidents');
+  return data;
+};
+
+export const updateIncidentStatus = async (
+  incidentId: string,
+  status: 'Reported' | 'UnderReview' | 'Resolved'
+): Promise<IncidentRecord> => {
+  const { data } = await apiClient.patch(`/incidents/${incidentId}`, { status });
+  return data;
 };

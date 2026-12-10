@@ -12,11 +12,13 @@ import TCODisposalPage from './pages/TCODisposal/TCODisposalPage';
 import AuditLogPage from './pages/AuditLog/AuditLogPage';
 import UsersPage from './pages/Users/UsersPage';
 import SettingsPage from './pages/Settings/SettingsPage';
+import BluePreloader from './components/Preloader/BluePreloader';
 import './index.css';
 
 function App() {
   return (
     <AuthProvider>
+      <BluePreloader />
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<Login />} />

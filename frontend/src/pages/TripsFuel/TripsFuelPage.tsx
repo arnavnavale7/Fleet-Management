@@ -1,19 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, X, AlertTriangle, Check, XCircle, AlertCircle } from 'lucide-react';
+import { Plus, X, AlertTriangle, Check, XCircle, AlertCircle, MapPin, Camera } from 'lucide-react';
 import { getTrips, createTrip, type TripRecord } from '../../api/trips';
 import { getFuelEntries, getPendingFuel, createFuelEntry, reviewFuelEntry, type FuelRecord } from '../../api/fuel';
 import { getVehicles, type Vehicle } from '../../api/vehicles';
+import { listIncidents, updateIncidentStatus, type IncidentRecord } from '../../api/phase2';
 import { useAuth } from '../../context/AuthContext';
 import '../shared.css';
 import './TripsFuel.css';
 
 export default function TripsFuelPage() {
   const { role } = useAuth();
-  const [activeTab, setActiveTab] = useState<'trips' | 'fuel'>('trips');
+  const [activeTab, setActiveTab] = useState<'trips' | 'fuel' | 'incidents'>('trips');
   
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [fuelEntries, setFuelEntries] = useState<FuelRecord[]>([]);
   const [pendingFuel, setPendingFuel] = useState<FuelRecord[]>([]);
+  const [incidents, setIncidents] = useState<IncidentRecord[]>([]);
+  const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -38,16 +41,18 @@ export default function TripsFuelPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [t, f, p, v] = await Promise.all([
+      const [t, f, p, v, inc] = await Promise.all([
         getTrips({ limit: 100 }),
         getFuelEntries({ limit: 100 }),
         canReview ? getPendingFuel({ limit: 50 }) : Promise.resolve({ fuel_entries: [] }),
-        getVehicles({ limit: 200 })
+        getVehicles({ limit: 200 }),
+        listIncidents().catch(() => []),
       ]);
       setTrips(t.trips);
       setFuelEntries(f.fuel_entries);
       setPendingFuel(p.fuel_entries || []);
       setVehicles(v.vehicles);
+      setIncidents(inc);
     } catch (e) {
       console.error(e);
     } finally {
@@ -138,6 +143,13 @@ export default function TripsFuelPage() {
         <button className={`tab-btn ${activeTab === 'fuel' ? 'active' : ''}`} onClick={() => setActiveTab('fuel')}>
           Fuel Ledger {pendingFuel.length > 0 && <span style={{ background: '#f59e0b', color: 'white', borderRadius: '50%', padding: '0.1rem 0.4rem', fontSize: '0.7rem', marginLeft: '0.5rem' }}>{pendingFuel.length}</span>}
         </button>
+        <button className={`tab-btn ${activeTab === 'incidents' ? 'active' : ''}`} onClick={() => setActiveTab('incidents')}>
+          Accidents &amp; Incidents {incidents.filter(i => i.status !== 'Resolved').length > 0 && (
+            <span style={{ background: '#dc2626', color: 'white', borderRadius: '50%', padding: '0.1rem 0.45rem', fontSize: '0.7rem', marginLeft: '0.5rem' }}>
+              {incidents.filter(i => i.status !== 'Resolved').length}
+            </span>
+          )}
+        </button>
       </div>
 
       {loading ? (
@@ -174,41 +186,51 @@ export default function TripsFuelPage() {
             </tbody>
           </table>
         </div>
-      ) : (
+      ) : activeTab === 'fuel' ? (
         <div>
           {/* Approval Queue */}
-          {canReview && pendingFuel.length > 0 && (
+          {canReview && (
             <div className="queue-container">
-              <div className="queue-title"><AlertTriangle size={18} /> Pending Fuel Approvals</div>
-              <table className="data-table" style={{ background: 'white' }}>
-                <thead>
-                  <tr>
-                    <th>Vehicle</th>
-                    <th>Date</th>
-                    <th>Qty (L)</th>
-                    <th>Total (₹)</th>
-                    <th>Flags</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pendingFuel.map(f => (
-                    <tr key={f.fuel_id}>
-                      <td style={{ fontWeight: 600 }}>{regNo(f.vehicle_id)}</td>
-                      <td>{f.date}</td>
-                      <td>{f.quantity_litres}L</td>
-                      <td>₹{f.total_cost}</td>
-                      <td>{f.anomaly_flag ? <span className="anomaly-badge"><AlertCircle size={12} /> Exceeds Tank Cap</span> : '—'}</td>
-                      <td>
-                        <div className="action-bar">
-                          <button className="action-btn success" onClick={() => handleReview(f.fuel_id, true)}><Check size={14} /></button>
-                          <button className="action-btn" style={{ color: '#b91c1c', borderColor: '#fca5a5' }} onClick={() => { setRejectReason(''); setRejectId(f.fuel_id); }}><XCircle size={14} /></button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="queue-title">
+                <AlertTriangle size={18} /> Pending Fuel Approvals ({pendingFuel.length})
+              </div>
+              {pendingFuel.length === 0 ? (
+                <p style={{ margin: 0, fontSize: '0.875rem', color: '#92400e' }}>
+                  No pending fuel approvals right now. Newly submitted fuel entries will appear here for manual Approve / Reject review.
+                </p>
+              ) : (
+                <div className="data-table-container" style={{ marginBottom: 0 }}>
+                  <table className="data-table" style={{ background: 'white' }}>
+                    <thead>
+                      <tr>
+                        <th>Vehicle</th>
+                        <th>Date</th>
+                        <th>Qty (L)</th>
+                        <th>Total (₹)</th>
+                        <th>Flags</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pendingFuel.map(f => (
+                        <tr key={f.fuel_id}>
+                          <td style={{ fontWeight: 600 }}>{regNo(f.vehicle_id)}</td>
+                          <td>{f.date}</td>
+                          <td>{f.quantity_litres}L</td>
+                          <td>₹{f.total_cost}</td>
+                          <td>{f.anomaly_flag ? <span className="anomaly-badge"><AlertCircle size={12} /> Exceeds Tank Cap</span> : '—'}</td>
+                          <td>
+                            <div className="action-bar">
+                              <button className="action-btn success" title="Approve" onClick={() => handleReview(f.fuel_id, true)}><Check size={14} /> Approve</button>
+                              <button className="action-btn" style={{ color: '#b91c1c', borderColor: '#fca5a5' }} title="Reject" onClick={() => { setRejectReason(''); setRejectId(f.fuel_id); }}><XCircle size={14} /> Reject</button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
@@ -245,6 +267,118 @@ export default function TripsFuelPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      ) : (
+        <div className="data-table-container">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Vehicle</th>
+                <th>Severity</th>
+                <th>Incident Details</th>
+                <th>Location &amp; GPS</th>
+                <th>Photos</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {incidents.length === 0 ? (
+                <tr><td colSpan={7} style={{ textAlign: 'center', padding: '2rem', color: '#64748b' }}>No accidents or road incidents reported.</td></tr>
+              ) : incidents.map((inc) => (
+                <tr key={inc.incident_id}>
+                  <td style={{ fontWeight: 600 }}>{regNo(inc.vehicle_id)}</td>
+                  <td>
+                    <span className={`status-badge ${inc.severity === 'Critical' || inc.severity === 'Severe' ? 'badge-expired' : inc.severity === 'Moderate' ? 'badge-expiring' : 'badge-scheduled'}`}>
+                      {inc.severity}
+                    </span>
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 600, color: '#0f172a' }}>{inc.title}</div>
+                    <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 2 }}>{inc.description}</div>
+                    <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: 2 }}>{new Date(inc.created_at).toLocaleString()}</div>
+                  </td>
+                  <td>
+                    {inc.location_text && <div style={{ fontSize: '0.8rem', marginBottom: 4 }}>{inc.location_text}</div>}
+                    {inc.lat !== null && inc.lng !== null ? (
+                      <a
+                        href={`https://www.google.com/maps?q=${inc.lat},${inc.lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: '#1d4ed8', fontSize: '0.8rem', fontWeight: 600, textDecoration: 'none' }}
+                      >
+                        <MapPin size={14} /> {inc.lat.toFixed(4)}, {inc.lng.toFixed(4)}
+                      </a>
+                    ) : (
+                      <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>—</span>
+                    )}
+                  </td>
+                  <td>
+                    {inc.photos.length === 0 ? (
+                      <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>None</span>
+                    ) : (
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {inc.photos.map((src, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setPreviewPhoto(src)}
+                            style={{ padding: 0, border: '1px solid #cbd5e1', borderRadius: 6, overflow: 'hidden', cursor: 'pointer', background: 'none' }}
+                            title="Click to enlarge"
+                          >
+                            <img src={src} alt={`Accident ${idx + 1}`} style={{ width: 44, height: 44, objectFit: 'cover', display: 'block' }} />
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </td>
+                  <td>
+                    <span className={`status-badge ${inc.status === 'Resolved' ? 'badge-completed' : inc.status === 'UnderReview' ? 'badge-expiring' : 'badge-overdue'}`}>
+                      {inc.status}
+                    </span>
+                  </td>
+                  <td>
+                    {(role === 'Admin' || role === 'Manager' || role === 'SuperAdmin') && inc.status !== 'Resolved' && (
+                      <div className="action-bar">
+                        {inc.status === 'Reported' && (
+                          <button
+                            className="action-btn"
+                            onClick={async () => {
+                              await updateIncidentStatus(inc.incident_id, 'UnderReview');
+                              fetchData();
+                            }}
+                          >
+                            Review
+                          </button>
+                        )}
+                        <button
+                          className="action-btn success"
+                          onClick={async () => {
+                            await updateIncidentStatus(inc.incident_id, 'Resolved');
+                            fetchData();
+                          }}
+                        >
+                          Resolve
+                        </button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {previewPhoto && (
+        <div className="modal-overlay" onClick={() => setPreviewPhoto(null)}>
+          <div className="modal-content" style={{ maxWidth: 680, padding: '1rem' }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header" style={{ marginBottom: '0.75rem' }}>
+              <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Camera size={18} /> Accident Photo</h3>
+              <button className="close-btn" onClick={() => setPreviewPhoto(null)}><X size={20} /></button>
+            </div>
+            <img src={previewPhoto} alt="Accident full size" style={{ width: '100%', maxHeight: '72vh', objectFit: 'contain', borderRadius: 8 }} />
           </div>
         </div>
       )}

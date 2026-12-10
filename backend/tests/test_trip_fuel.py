@@ -217,7 +217,7 @@ class TestFRTF02LogFuel:
 
         assert resp.status_code == 201, resp.text
         data = resp.json()
-        assert data["status"] == "Approved"
+        assert data["status"] == "PendingApproval"
         assert data["vehicle_id"] == vehicle_id
         assert data["anomaly_flag"] is None
 
@@ -371,7 +371,7 @@ class TestFRTF03FuelApproval:
         headers = {"Authorization": f"Bearer {admin_token}"}
         vehicle_id = await _create_vehicle(client, headers)
 
-        # Normal fuel entry (not anomalous) → Approved on creation
+        # Create fuel entry → PendingApproval, then approve it once
         resp = await client.post(FUEL_URL, json={
             "vehicle_id": vehicle_id,
             "quantity_litres": 40.0,
@@ -380,9 +380,17 @@ class TestFRTF03FuelApproval:
             "date": "2026-08-20",
         }, headers=headers)
         fuel_id = resp.json()["fuel_id"]
-        assert resp.json()["status"] == "Approved"
+        assert resp.json()["status"] == "PendingApproval"
 
-        # Attempt to review again
+        first_review = await client.post(
+            f"{FUEL_URL}/{fuel_id}/review",
+            json={"approved": True},
+            headers=headers,
+        )
+        assert first_review.status_code == 200
+        assert first_review.json()["status"] == "Approved"
+
+        # Attempt to review again → 409 Conflict
         resp2 = await client.post(
             f"{FUEL_URL}/{fuel_id}/review",
             json={"approved": True},
@@ -435,13 +443,21 @@ class TestFRTF04EfficiencyReport:
         }, headers=headers)
 
         # Log an approved fuel entry (non-anomalous)
-        await client.post(FUEL_URL, json={
+        fuel_resp = await client.post(FUEL_URL, json={
             "vehicle_id": vehicle_id,
             "quantity_litres": 10.0,
             "unit_cost": 95.0,
             "total_cost": 950.0,
             "date": "2026-08-20",
         }, headers=headers)
+        assert fuel_resp.status_code == 201
+        fuel_id = fuel_resp.json()["fuel_id"]
+        rev_resp = await client.post(
+            f"{FUEL_URL}/{fuel_id}/review",
+            json={"approved": True},
+            headers=headers,
+        )
+        assert rev_resp.status_code == 200
 
         resp = await client.get(f"{FUEL_URL}/report/efficiency", headers=headers)
         assert resp.status_code == 200
@@ -550,7 +566,7 @@ class TestFRTF05AnomalyFlagging:
     async def test_frtf05_fuel_within_capacity_not_flagged(
         self, client: AsyncClient, admin_token: str
     ):
-        """Normal fuel quantity → Approved immediately; no anomaly_flag."""
+        """Normal fuel quantity → PendingApproval for manual review; no anomaly_flag."""
         headers = {"Authorization": f"Bearer {admin_token}"}
         vehicle_id = await _create_vehicle(client, headers)
 
@@ -563,7 +579,7 @@ class TestFRTF05AnomalyFlagging:
         }, headers=headers)
 
         assert resp.status_code == 201
-        assert resp.json()["status"] == "Approved"
+        assert resp.json()["status"] == "PendingApproval"
         assert resp.json()["anomaly_flag"] is None
 
     async def test_frtf05_pending_fuel_visible_in_accounts_queue(
